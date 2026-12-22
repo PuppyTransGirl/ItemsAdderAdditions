@@ -37,6 +37,7 @@ public final class NmsAdvancementHandler_v26_2 implements INmsAdvancementHandler
     private static final MethodHandle ADVANCEMENT_PROGRESS_CTOR;
     private static final MethodHandle ADVANCEMENTS_GETTER;
     private static final MethodHandle ADVANCEMENTS_SETTER;
+    private static final MethodHandle REMOVE_ADVANCEMENT_NODE;
 
     static {
         try {
@@ -57,6 +58,13 @@ public final class NmsAdvancementHandler_v26_2 implements INmsAdvancementHandler
             ADVANCEMENTS_SETTER = samLookup.findSetter(
                     ServerAdvancementManager.class, "advancements", Map.class
             );
+
+            /// {@link net.minecraft.advancements.AdvancementTree#remove(AdvancementNode)}
+            MethodHandles.Lookup advTreeLookup = MethodHandles.privateLookupIn(
+                    AdvancementTree.class, MethodHandles.lookup()
+            );
+            MethodType methodType = MethodType.methodType(void.class, AdvancementNode.class);
+            REMOVE_ADVANCEMENT_NODE = advTreeLookup.findVirtual(AdvancementTree.class, "remove", methodType);
         } catch (Exception e) {
             throw new RuntimeException("NmsAdvancementHandler_v26_2 init failed", e);
         }
@@ -218,7 +226,18 @@ public final class NmsAdvancementHandler_v26_2 implements INmsAdvancementHandler
             }
         }
         if (!removed.isEmpty()) {
-            sam.tree().remove(removed);
+            for (Identifier id : removed) {
+                AdvancementNode advancement = sam.tree().get(id);
+                // The advancement node may be null if it is stored inside another advancement node in the children
+                // field, we can just skip them (by default Minecraft would log a warning)
+                if (advancement != null) {
+                    try {
+                        REMOVE_ADVANCEMENT_NODE.invoke(sam.tree(), advancement);
+                    } catch (Throwable e) {
+                        throw new RuntimeException(e);
+                    }
+                }
+            }
         }
 
         List<AdvancementHolder> added = new ArrayList<>(specs.size());
