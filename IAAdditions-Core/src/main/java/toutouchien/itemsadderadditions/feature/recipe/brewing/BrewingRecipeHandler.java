@@ -6,9 +6,12 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.RecipeChoice;
+import org.bukkit.inventory.meta.PotionMeta;
+import org.bukkit.potion.PotionType;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import toutouchien.itemsadderadditions.common.logging.Log;
+import toutouchien.itemsadderadditions.common.namespace.NamespaceUtils;
 import toutouchien.itemsadderadditions.feature.component.ComponentsManager;
 import toutouchien.itemsadderadditions.feature.recipe.AbstractRecipeHandler;
 import toutouchien.itemsadderadditions.feature.recipe.RecipeActions;
@@ -99,7 +102,7 @@ public final class BrewingRecipeHandler extends AbstractRecipeHandler {
             return;
         }
 
-        ItemStack base = resolveItem(namespace, recipeId, baseRole, baseSection.getString("item"));
+        ItemStack base = resolveBase(namespace, recipeId, baseRole, baseSection);
         if (base == null) return;
 
         ConfigurationSection ingredientSection = entry.getConfigurationSection("ingredient");
@@ -201,6 +204,39 @@ public final class BrewingRecipeHandler extends AbstractRecipeHandler {
 
         mixRegistry.add(mix);
         registeredKeys.add(key);
+    }
+
+    @Nullable
+    private ItemStack resolveBase(
+            String namespace,
+            String recipeId,
+            String baseRole,
+            ConfigurationSection baseSection
+    ) {
+        ItemStack base = resolveItem(namespace, recipeId, baseRole, baseSection.getString("item"));
+        if (base == null) return null;
+
+        String rawPotionType = baseSection.getString("potion_type");
+        if (rawPotionType != null) {
+            return applyPotionType(namespace, recipeId, baseRole, base, rawPotionType);
+        }
+
+        // This is so by default Minecraft potions require "Awkward Potion", otherwise it's "Uncraftable Potion"
+        if (isVanillaPotionBottle(base)
+                && base.getItemMeta() instanceof PotionMeta potionMeta
+                && potionMeta.getBasePotionType() == null) {
+            potionMeta.setBasePotionType(PotionType.AWKWARD);
+            base.setItemMeta(potionMeta);
+        }
+
+        return base;
+    }
+
+    private static boolean isVanillaPotionBottle(ItemStack item) {
+        String id = NamespaceUtils.itemID(item);
+        return "minecraft:potion".equals(id)
+                || "minecraft:splash_potion".equals(id)
+                || "minecraft:lingering_potion".equals(id);
     }
 
     private static boolean isAir(@Nullable ItemStack item) {

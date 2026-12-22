@@ -263,6 +263,21 @@ public abstract class AbstractRecipeHandler {
         String rawPotionType = ingredientSection.getString("potion_type");
         if (item == null || rawPotionType == null) return item;
 
+        return applyPotionType(namespace, recipeId, "ingredient", item, rawPotionType);
+    }
+
+    /**
+     * Applies a {@code potion_type} value (e.g. {@code awkward}, {@code minecraft:water})
+     * to a resolved potion item stack.
+     */
+    @Nullable
+    protected final ItemStack applyPotionType(
+            String namespace,
+            String recipeId,
+            String role,
+            ItemStack item,
+            String rawPotionType
+    ) {
         String key = rawPotionType.trim().toLowerCase(Locale.ROOT);
         if (!key.contains(":")) key = "minecraft:" + key;
 
@@ -274,14 +289,14 @@ public abstract class AbstractRecipeHandler {
         }
 
         if (potionType == null) {
-            Log.warn(logTag, "Unknown ingredient potion type '{}' for {}:{}",
-                    rawPotionType, namespace, recipeId);
+            Log.warn(logTag, "Unknown {} potion type '{}' for {}:{}",
+                    role, rawPotionType, namespace, recipeId);
             return null;
         }
 
         if (!(item.getItemMeta() instanceof PotionMeta potionMeta)) {
-            Log.warn(logTag, "Ingredient for {}:{} has potion_type but is not a potion",
-                    namespace, recipeId);
+            Log.warn(logTag, "Recipe {} for {}:{} has potion_type but is not a potion",
+                    role, namespace, recipeId);
             return null;
         }
 

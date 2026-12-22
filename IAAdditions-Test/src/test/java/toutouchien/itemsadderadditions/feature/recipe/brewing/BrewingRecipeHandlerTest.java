@@ -4,6 +4,8 @@ import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.BrewerInventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.PotionMeta;
+import org.bukkit.potion.PotionType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,9 +46,9 @@ class BrewingRecipeHandlerTest {
 
         BrewerInventory inventory = mock(BrewerInventory.class);
         when(inventory.getIngredient()).thenReturn(new ItemStack(Material.NETHER_WART));
-        when(inventory.getItem(0)).thenReturn(new ItemStack(Material.POTION));
+        when(inventory.getItem(0)).thenReturn(potion(Material.POTION, PotionType.AWKWARD));
         when(inventory.getItem(1)).thenReturn(new ItemStack(Material.WATER_BUCKET));
-        when(inventory.getItem(2)).thenReturn(new ItemStack(Material.POTION));
+        when(inventory.getItem(2)).thenReturn(potion(Material.POTION, PotionType.AWKWARD));
 
         BrewingRecipeMatch match = handler.match(inventory);
 
@@ -108,9 +110,107 @@ class BrewingRecipeHandlerTest {
 
         BrewerInventory inventory = mock(BrewerInventory.class);
         when(inventory.getIngredient()).thenReturn(new ItemStack(Material.NETHER_WART, 1));
-        when(inventory.getItem(0)).thenReturn(new ItemStack(Material.POTION));
+        when(inventory.getItem(0)).thenReturn(potion(Material.POTION, PotionType.AWKWARD));
 
         assertNull(handler.match(inventory));
+    }
+
+    @Test
+    void basePotionDefaultsToAwkwardWhenPotionTypeOmitted() {
+        BrewingRecipeHandler handler = new BrewingRecipeHandler(new NoopBrewingMixRegistry());
+        YamlConfiguration yaml = yaml("""
+                example:
+                  base:
+                    item: POTION
+                  ingredient:
+                    item: BROWN_MUSHROOM
+                  result:
+                    item: STICK
+                """);
+        handler.load("testpack", yaml);
+
+        assertEquals(1, handler.loadedCount());
+        PotionMeta meta = (PotionMeta) handler.recipes().getFirst().base().getItemMeta();
+        assertEquals(PotionType.AWKWARD, meta.getBasePotionType());
+
+        BrewerInventory waterInventory = mock(BrewerInventory.class);
+        when(waterInventory.getIngredient()).thenReturn(new ItemStack(Material.BROWN_MUSHROOM));
+        when(waterInventory.getItem(0)).thenReturn(potion(Material.POTION, PotionType.WATER));
+        assertNull(handler.match(waterInventory));
+
+        BrewerInventory awkwardInventory = mock(BrewerInventory.class);
+        when(awkwardInventory.getIngredient()).thenReturn(new ItemStack(Material.BROWN_MUSHROOM));
+        when(awkwardInventory.getItem(0)).thenReturn(potion(Material.POTION, PotionType.AWKWARD));
+        assertNotNull(handler.match(awkwardInventory));
+    }
+
+    @Test
+    void baseSupportsExplicitPotionType() {
+        BrewingRecipeHandler handler = new BrewingRecipeHandler(new NoopBrewingMixRegistry());
+        YamlConfiguration yaml = yaml("""
+                example:
+                  base:
+                    item: POTION
+                    potion_type: water
+                  ingredient:
+                    item: BROWN_MUSHROOM
+                  result:
+                    item: STICK
+                """);
+        handler.load("testpack", yaml);
+
+        assertEquals(1, handler.loadedCount());
+        PotionMeta meta = (PotionMeta) handler.recipes().getFirst().base().getItemMeta();
+        assertEquals(PotionType.WATER, meta.getBasePotionType());
+
+        BrewerInventory waterInventory = mock(BrewerInventory.class);
+        when(waterInventory.getIngredient()).thenReturn(new ItemStack(Material.BROWN_MUSHROOM));
+        when(waterInventory.getItem(0)).thenReturn(potion(Material.POTION, PotionType.WATER));
+        assertNotNull(handler.match(waterInventory));
+    }
+
+    @Test
+    void invalidBasePotionTypeSkipsRecipe() {
+        BrewingRecipeHandler handler = new BrewingRecipeHandler(new NoopBrewingMixRegistry());
+        YamlConfiguration yaml = yaml("""
+                bad:
+                  base:
+                    item: POTION
+                    potion_type: nonexistent_potion
+                  ingredient:
+                    item: BROWN_MUSHROOM
+                  result:
+                    item: STICK
+                """);
+        handler.load("testpack", yaml);
+
+        assertEquals(0, handler.loadedCount());
+    }
+
+    @Test
+    void basePotionTypeOnNonPotionItemSkipsRecipe() {
+        BrewingRecipeHandler handler = new BrewingRecipeHandler(new NoopBrewingMixRegistry());
+        YamlConfiguration yaml = yaml("""
+                bad:
+                  base:
+                    item: GLASS_BOTTLE
+                    potion_type: awkward
+                  ingredient:
+                    item: BROWN_MUSHROOM
+                  result:
+                    item: STICK
+                """);
+        handler.load("testpack", yaml);
+
+        assertEquals(0, handler.loadedCount());
+    }
+
+    private static ItemStack potion(Material material, PotionType type) {
+        ItemStack stack = new ItemStack(material);
+        PotionMeta meta = (PotionMeta) stack.getItemMeta();
+        meta.setBasePotionType(type);
+        stack.setItemMeta(meta);
+        return stack;
     }
 
     private static YamlConfiguration yaml(String source) {
